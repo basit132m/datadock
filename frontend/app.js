@@ -1167,61 +1167,158 @@ function initExtLinkForm() {
   if (refresh) refresh.addEventListener('click', loadExtLinksPage);
 }
 
+let _extAll = [];
+let _extWired = false;
+
+// "1.5 GB" / "700mb" / raw bytes → bytes (null = blank/invalid)
+function extParseSize(s) {
+  s = (s || '').trim();
+  if (!s) return null;
+  const m = s.match(/^([\d.]+)\s*(b|kb|mb|gb|tb|kib|mib|gib|tib)?$/i);
+  if (!m) return NaN;
+  const n = parseFloat(m[1]);
+  if (!isFinite(n) || n < 0) return NaN;
+  const u = { b:1, kb:1e3, mb:1e6, gb:1e9, tb:1e12, kib:1024, mib:1024**2, gib:1024**3, tib:1024**4 };
+  return Math.round(n * (u[(m[2] || 'b').toLowerCase()] || 1));
+}
+
 async function loadExtLinksPage() {
   const el = document.getElementById('extlinks-list');
   if (!el) return;
-  el.innerHTML = '<p class="dl-empty">Loading…</p>';
-  let rows;
+  if (!_extWired) {
+    _extWired = true;
+    const s = document.getElementById('ext-search');
+    if (s) s.addEventListener('input', renderExtLinks);
+  }
+  el.innerHTML = '<p class="dl-empty" style="padding:1.5rem">Loading…</p>';
   try {
-    rows = await apiFetch('GET', '/api/external-links');
+    _extAll = await apiFetch('GET', '/api/external-links');
   } catch (e) {
-    el.innerHTML = '<p class="dl-empty">Failed to load.</p>';
+    el.innerHTML = '<p class="dl-empty" style="padding:1.5rem">Failed to load.</p>';
+    return;
+  }
+  const g = id => document.getElementById(id);
+  g('ext-stat-total').textContent  = _extAll.length.toLocaleString();
+  g('ext-stat-dl').textContent      = _extAll.reduce((a, r) => a + (r.downloads || 0), 0).toLocaleString();
+  g('ext-stat-views').textContent   = _extAll.reduce((a, r) => a + (r.views || 0), 0).toLocaleString();
+  renderExtLinks();
+}
+
+function renderExtLinks() {
+  const el = document.getElementById('extlinks-list');
+  if (!el) return;
+  const q = (document.getElementById('ext-search')?.value || '').toLowerCase().trim();
+  const rows = q
+    ? _extAll.filter(r => (r.filename || '').toLowerCase().includes(q) || (r.external_url || '').toLowerCase().includes(q))
+    : _extAll;
+  const cnt = document.getElementById('ext-count');
+  if (cnt) cnt.textContent = _extAll.length ? (rows.length + ' of ' + _extAll.length) : '';
+
+  if (!_extAll.length) {
+    el.innerHTML = '<p class="dl-empty" style="padding:1.75rem">No external links yet. Create one on the <b>Upload</b> page.</p>';
     return;
   }
   if (!rows.length) {
-    el.innerHTML = '<p class="dl-empty">No external links yet. Create one on the Upload page.</p>';
+    el.innerHTML = '<p class="dl-empty" style="padding:1.75rem">No links match your search.</p>';
     return;
   }
   const origin = location.origin;
   el.innerHTML = rows.map(r => {
     const shareFull = origin + (r.share_url || '');
+    const ext  = ((r.filename || '').split('.').pop() || '').toUpperCase().slice(0, 5) || 'LINK';
     const size = r.file_size ? formatBytes(r.file_size) : '—';
     const date = r.completed_at ? new Date(r.completed_at).toLocaleDateString() : '';
     return `
-      <div style="display:flex;gap:1rem;align-items:center;padding:.75rem;border-bottom:1px solid var(--border);flex-wrap:wrap">
-        <div style="flex:1;min-width:220px">
-          <div style="font-weight:600">${escHtml(r.filename)}</div>
-          <div style="font-size:.78rem;color:var(--muted);word-break:break-all">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
-            <a href="${escHtml(r.external_url)}" target="_blank" rel="noopener nofollow">${escHtml(r.external_url)}</a>
+      <div class="ext-row" style="display:flex;gap:1rem;align-items:center;padding:.85rem 1rem;border-bottom:1px solid var(--border);flex-wrap:wrap">
+        <span style="flex-shrink:0;font-size:.68rem;font-weight:700;letter-spacing:.03em;color:#4f46e5;background:rgba(99,102,241,.12);padding:.35rem .5rem;border-radius:6px;min-width:46px;text-align:center">${escHtml(ext)}</span>
+        <div style="flex:1;min-width:200px">
+          <div style="font-weight:600;word-break:break-word">${escHtml(r.filename)}</div>
+          <div style="font-size:.76rem;color:var(--muted);word-break:break-all;margin-top:.1rem">
+            <a href="${escHtml(r.external_url)}" target="_blank" rel="noopener nofollow" title="Open destination">${escHtml(r.external_url)}</a>
           </div>
         </div>
-        <div style="font-size:.8rem;color:var(--muted);min-width:64px">${size}</div>
-        <div style="font-size:.8rem;color:var(--muted);min-width:80px"><i class="fa-solid fa-download"></i> ${(r.downloads || 0).toLocaleString()}</div>
-        <div style="font-size:.8rem;color:var(--muted);min-width:84px">${date}</div>
-        <div style="display:flex;gap:.4rem;flex-wrap:wrap">
-          <button class="btn-sm extlink-copy2" data-url="${escHtml(shareFull)}"><i class="fa-regular fa-copy"></i> Copy link</button>
-          <a class="btn-sm" href="${escHtml(r.share_url || '#')}" target="_blank" rel="noopener"><i class="fa-solid fa-up-right-from-square"></i> Open</a>
-          <button class="btn-sm btn-danger extlink-del" data-id="${escHtml(r.id)}" data-name="${escHtml(r.filename)}"><i class="fa-solid fa-trash"></i></button>
+        <div style="display:flex;gap:1.1rem;font-size:.8rem;color:var(--muted);flex-shrink:0">
+          <span title="Size">${size}</span>
+          <span title="Downloads"><i class="fa-solid fa-download"></i> ${(r.downloads || 0).toLocaleString()}</span>
+          <span title="Views"><i class="fa-regular fa-eye"></i> ${(r.views || 0).toLocaleString()}</span>
+          <span title="Created">${date}</span>
+        </div>
+        <div style="display:flex;gap:.35rem;flex-wrap:wrap;flex-shrink:0">
+          <button class="btn-sm ext-copy" data-url="${escHtml(shareFull)}" title="Copy DataDock share link"><i class="fa-regular fa-copy"></i></button>
+          <a class="btn-sm" href="${escHtml(r.share_url || '#')}" target="_blank" rel="noopener" title="Open share page"><i class="fa-solid fa-up-right-from-square"></i></a>
+          <button class="btn-sm ext-edit" data-id="${escHtml(r.id)}" title="Edit"><i class="fa-solid fa-pen"></i></button>
+          <button class="btn-sm btn-danger ext-del" data-id="${escHtml(r.id)}" data-name="${escHtml(r.filename)}" title="Delete"><i class="fa-solid fa-trash"></i></button>
         </div>
       </div>`;
   }).join('');
-  el.querySelectorAll('.extlink-copy2').forEach(b => b.addEventListener('click', () => {
+
+  el.querySelectorAll('.ext-copy').forEach(b => b.addEventListener('click', () => {
     navigator.clipboard.writeText(b.dataset.url);
-    const o = b.innerHTML; b.innerHTML = '<i class="fa-solid fa-check"></i> Copied';
-    setTimeout(() => { b.innerHTML = o; }, 1500);
+    const o = b.innerHTML; b.innerHTML = '<i class="fa-solid fa-check"></i>';
+    setTimeout(() => { b.innerHTML = o; }, 1300);
   }));
-  el.querySelectorAll('.extlink-del').forEach(b => b.addEventListener('click', async () => {
+  el.querySelectorAll('.ext-edit').forEach(b => b.addEventListener('click', () => {
+    const r = _extAll.find(x => x.id === b.dataset.id);
+    if (r) extOpenEdit(r);
+  }));
+  el.querySelectorAll('.ext-del').forEach(b => b.addEventListener('click', async () => {
     if (!confirm(`Delete external link "${b.dataset.name}"? Its DataDock share link will stop working.`)) return;
     b.disabled = true;
     try {
       await apiFetch('DELETE', `/api/files/${b.dataset.id}`);
       loadExtLinksPage();
-    } catch (e) {
-      alert('Failed to delete.');
-      b.disabled = false;
-    }
+    } catch (e) { alert('Failed to delete.'); b.disabled = false; }
   }));
+}
+
+function extOpenEdit(r) {
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,8,23,.55);display:flex;align-items:center;justify-content:center;padding:1rem';
+  const sizeVal = r.file_size ? (r.file_size % 1e9 === 0 ? (r.file_size/1e9)+' GB'
+                 : r.file_size % 1e6 === 0 ? (r.file_size/1e6)+' MB' : String(r.file_size)) : '';
+  ov.innerHTML = `
+    <div style="background:var(--card,#fff);border-radius:14px;max-width:520px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden">
+      <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--border);font-weight:700;display:flex;align-items:center;gap:.5rem">
+        <i class="fa-solid fa-pen" style="color:#6366f1"></i> Edit external link
+      </div>
+      <div style="padding:1.25rem;display:flex;flex-direction:column;gap:.85rem">
+        <label style="font-size:.82rem;font-weight:600">Filename
+          <input id="em-name" type="text" value="${escHtml(r.filename || '')}" style="width:100%;box-sizing:border-box;margin-top:.3rem;padding:.55rem .7rem" />
+        </label>
+        <label style="font-size:.82rem;font-weight:600">Destination URL
+          <input id="em-url" type="url" value="${escHtml(r.external_url || '')}" style="width:100%;box-sizing:border-box;margin-top:.3rem;padding:.55rem .7rem;font-family:monospace;font-size:.82rem" />
+        </label>
+        <label style="font-size:.82rem;font-weight:600">Size <span style="font-weight:400;color:var(--muted)">(optional, e.g. 1.5 GB)</span>
+          <input id="em-size" type="text" value="${escHtml(sizeVal)}" placeholder="1.5 GB" style="width:100%;box-sizing:border-box;margin-top:.3rem;padding:.55rem .7rem" />
+        </label>
+        <div id="em-err" style="color:#dc2626;font-size:.82rem;min-height:1rem"></div>
+      </div>
+      <div style="padding:1rem 1.25rem;border-top:1px solid var(--border);display:flex;gap:.6rem;justify-content:flex-end">
+        <button class="btn-sm" id="em-cancel">Cancel</button>
+        <button class="btn-primary" id="em-save"><i class="fa-solid fa-floppy-disk"></i> Save</button>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  ov.querySelector('#em-cancel').addEventListener('click', close);
+  ov.querySelector('#em-save').addEventListener('click', async () => {
+    const err = ov.querySelector('#em-err');
+    const name = ov.querySelector('#em-name').value.trim();
+    const url  = ov.querySelector('#em-url').value.trim();
+    const sizeRaw = ov.querySelector('#em-size').value.trim();
+    err.textContent = '';
+    if (!name) { err.textContent = 'Filename is required.'; return; }
+    if (!/^https?:\/\//i.test(url)) { err.textContent = 'Enter a valid http(s) URL.'; return; }
+    const fileSize = extParseSize(sizeRaw);
+    if (Number.isNaN(fileSize)) { err.textContent = 'Size must look like "1.5 GB" or "700 MB".'; return; }
+    const btn = ov.querySelector('#em-save'); btn.disabled = true;
+    try {
+      await apiFetch('POST', `/api/external-links/${r.id}`, { filename: name, url, file_size: fileSize === null ? 0 : fileSize });
+      close();
+      loadExtLinksPage();
+    } catch (e) { err.textContent = (e && e.message) || 'Failed to save.'; btn.disabled = false; }
+  });
 }
 
 // ── Storage Providers ─────────────────────────────────────────────────────────

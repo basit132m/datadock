@@ -159,7 +159,7 @@
         <div class="br-card-name" title="${esc(f.filename)}">${esc(f.filename)}</div>
         <div class="br-card-meta">
           <span class="br-ext-badge">${ext}</span>
-          <span class="br-card-size">${fmtBytes(f.file_size)}</span>
+          <span class="br-card-size">${f.file_size ? fmtBytes(f.file_size) : '—'}</span>
           <span class="br-card-date"><i class="fa-regular fa-calendar"></i> ${fmtDate(f.completed_at)}</span>
         </div>
       </div>

@@ -1132,6 +1132,41 @@ async def list_external_links(
     ]
 
 
+class ExternalLinkEditIn(BaseModel):
+    filename: Optional[str] = None
+    url: Optional[str] = None
+    file_size: Optional[int] = None
+
+
+@app.post("/api/external-links/{file_id}")
+async def edit_external_link(
+    file_id: str,
+    body: ExternalLinkEditIn,
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    """Edit a third-party link's display name, destination URL and/or size."""
+    up = (db.query(Upload)
+          .filter(Upload.id == file_id, Upload.external_url.isnot(None))
+          .first())
+    if not up:
+        raise HTTPException(404, "External link not found")
+    if body.filename is not None:
+        name = body.filename.replace("\0", "").strip()[:500]
+        if name:
+            up.filename = name
+    if body.url is not None:
+        url = (body.url or "").strip()
+        if url:
+            if not url.startswith(("http://", "https://")) or len(url) > 1000:
+                raise HTTPException(400, "Enter a valid http(s) link.")
+            up.external_url = url
+    if body.file_size is not None:
+        up.file_size = max(0, int(body.file_size))
+    db.commit()
+    return {"ok": True}
+
+
 _MAX_CHUNK_BYTES = 5 * 1024 * 1024 * 1024  # 5 GB — S3 part size hard limit
 
 
@@ -1688,12 +1723,21 @@ def _names_similar(a: str, b: str) -> bool:
     return inter >= 2 and union > 0 and (inter / union) >= 0.5
 
 
+def _file_ext(name: str) -> str:
+    """Lowercase file extension (no dot), or '' if none."""
+    s = (name or "").strip().lower()
+    return s.rsplit(".", 1)[1] if "." in s else ""
+
+
 def _are_duplicates(a: Upload, b: Upload) -> bool:
     """Same pairing rule the detector uses: identical content hash, OR exact same
-    byte size with a matching/similar title."""
+    byte size with a matching/similar title AND the same file extension. Different
+    extensions (e.g. .iso vs .torrent) are different files, never duplicates."""
     if a.file_hash and a.file_hash == b.file_hash:
         return True
-    if (a.file_size or 0) > 0 and a.file_size == b.file_size and _names_similar(a.filename, b.filename):
+    if ((a.file_size or 0) > 0 and a.file_size == b.file_size
+            and _file_ext(a.filename) == _file_ext(b.filename)
+            and _names_similar(a.filename, b.filename)):
         return True
     return False
 
@@ -1748,6 +1792,9 @@ def _duplicate_components(db: Session) -> list:
         for i in range(n):
             for j in range(i + 1, n):
                 if find(bucket[i].id) == find(bucket[j].id):
+                    continue
+                # Different extensions (.iso vs .torrent) are different files.
+                if _file_ext(bucket[i].filename) != _file_ext(bucket[j].filename):
                     continue
                 if _names_similar(bucket[i].filename, bucket[j].filename):
                     union(bucket[i].id, bucket[j].id)
