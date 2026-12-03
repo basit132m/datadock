@@ -467,30 +467,44 @@
         const wrap = document.createElement('div');
         wrap.setAttribute('aria-hidden', 'true');
         wrap.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:2147483647;';
-        wrap.innerHTML = html;                                   // render the ad's own button (inline scripts stay inert)
-        wrap.querySelectorAll('script').forEach(s => s.remove()); // run fresh copies below so they execute
+        document.body.appendChild(wrap);   // connected so re-created scripts execute
 
-        // Stretch the ad's own button invisibly across the page (fall back to the
-        // wrapper itself if the tag shipped no button).
-        let target = wrap.querySelector('.file-download-btnn, .file-download-btnnn, button, a');
-        if (!target) { target = wrap; }
-        // Carry every known class variant so the ad tag finds this element no
-        // matter which selector it queries (e.g. file-download-btnn vs -btnnn).
-        target.classList.add('file-download-btnn', 'file-download-btnnn');
-        target.removeAttribute('onmouseover'); target.removeAttribute('onmouseout');
-        target.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;min-width:0;min-height:0;' +
-                               'margin:0;padding:0;border:0;opacity:0;background:transparent;cursor:pointer;';
-        document.body.appendChild(wrap);
+        // Stretch the ad's clickable element invisibly across the whole page.
+        function stretchTarget(t) {
+          try {
+            if (t.classList) t.classList.add('file-download-btnn', 'file-download-btnnn');
+            if (t.removeAttribute) { t.removeAttribute('onmouseover'); t.removeAttribute('onmouseout'); }
+            t.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;min-width:0;min-height:0;' +
+                              'margin:0;padding:0;border:0;opacity:0;background:transparent;cursor:pointer;';
+          } catch (_) {}
+        }
 
-        // Run the ad script(s) now so the tag arms and binds to the button above.
-        const tmp = document.createElement('div');
-        tmp.innerHTML = html;
-        tmp.querySelectorAll('script').forEach(orig => {
-          const s = document.createElement('script');
-          for (const a of orig.attributes) s.setAttribute(a.name, a.value);
-          if (orig.src) s.async = true; else s.textContent = orig.textContent;
-          document.body.appendChild(s);
+        // Inject the ad's HTML in ORIGINAL DOM ORDER: each <script> is re-created
+        // in place so it runs with its real previousElementSibling intact. This
+        // matters for link-style ads whose script finds its <a> via
+        // document.currentScript.previousElementSibling (and then rewrites the
+        // href with the page title); it also works for the self-firing button ads.
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        let target = null;
+        const SEL = '.file-download-btnn, .file-download-btnnn, button, a';
+        Array.from(tpl.content.childNodes).forEach(node => {
+          if (node.nodeType === 1 && node.tagName === 'SCRIPT') {
+            const s = document.createElement('script');
+            for (const a of node.attributes) s.setAttribute(a.name, a.value);
+            if (node.src) s.async = true; else s.textContent = node.textContent;
+            wrap.appendChild(s);                     // executes now, in place
+          } else {
+            const c = node.cloneNode(true);
+            wrap.appendChild(c);
+            if (!target && c.nodeType === 1) {
+              target = c.matches && c.matches(SEL) ? c
+                     : (c.querySelector ? c.querySelector(SEL) : null);
+              if (target) stretchTarget(target);     // ready before the script runs
+            }
+          }
         });
+        if (!target) { target = wrap; stretchTarget(wrap); }
 
         // ONE-SHOT: first click opens the pop-up (in this gesture); then delete the
         // whole overlay permanently — 0 chance it ever fires again.
