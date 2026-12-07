@@ -99,6 +99,10 @@ def _migrate():
             # pruned to the last ~35 min, so it stays tiny.
             "CREATE TABLE IF NOT EXISTS live_minute_seen (minute VARCHAR(16) NOT NULL, vid VARCHAR(64) NOT NULL, PRIMARY KEY (minute, vid))",
             "CREATE INDEX IF NOT EXISTS ix_live_minute ON live_minute_seen (minute)",
+            # Browser-extension install/download tracking
+            "CREATE TABLE IF NOT EXISTS ext_downloads (day VARCHAR(10) NOT NULL, country VARCHAR(100), country_code VARCHAR(2), count INTEGER DEFAULT 0 NOT NULL, PRIMARY KEY (day, country_code))",
+            "CREATE TABLE IF NOT EXISTS ext_installs (install_id VARCHAR(64) PRIMARY KEY, first_seen DATETIME NOT NULL, last_seen DATETIME NOT NULL, version VARCHAR(20), country VARCHAR(100), country_code VARCHAR(2))",
+            "CREATE INDEX IF NOT EXISTS ix_ext_installs_seen ON ext_installs (last_seen)",
         ]:
             try:
                 conn.execute(text(sql))

@@ -37,6 +37,7 @@ from storage import B2Storage, BunnyStorage, S3Storage
 MAX_BYTES    = int(os.getenv("MAX_FILE_SIZE_GB", "10")) * 1_073_741_824
 API_KEY      = os.getenv("API_KEY", "")
 FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend"))
+EXTENSION_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "extension"))
 IMPORT_CHUNK     = int(os.getenv("IMPORT_CHUNK_MB",  "32")) * 1024 * 1024
 IMPORT_WORKERS   = int(os.getenv("IMPORT_WORKERS",  "4"))
 IMPORT_QUEUE_MAX = int(os.getenv("IMPORT_QUEUE_MAX", "8"))
@@ -5320,6 +5321,177 @@ async def public_files(
 @app.get("/browse", include_in_schema=False)
 async def serve_browse():
     return FileResponse(os.path.join(FRONTEND_DIR, "browse.html"))
+
+
+# ── Browser extension: server-side control + install/download tracking ─────────
+_EXT_DEFAULTS = {"ext_enabled": "1", "ext_version": "1.0.0", "ext_min_version": "", "ext_message": ""}
+_ext_zip_cache = {"mtime": None, "data": None}
+
+
+def _ext_setting(db: Session, key: str) -> str:
+    v = _get_setting(db, key)
+    return v if v is not None else _EXT_DEFAULTS.get(key, "")
+
+
+@app.get("/api/extension/status", include_in_schema=False)
+async def extension_status(db: Session = Depends(get_db)):
+    """Public. The installed extension polls this; when 'enabled' is false every
+    installed copy stops working. The kill switch lives here (server-side) so it
+    cannot be bypassed by editing the extension."""
+    return {
+        "enabled": _ext_setting(db, "ext_enabled") != "0",
+        "version": _ext_setting(db, "ext_version"),
+        "min_version": _ext_setting(db, "ext_min_version"),
+        "message": _ext_setting(db, "ext_message") or "This extension is currently disabled.",
+    }
+
+
+async def _log_ext_install(iid: str, version: str, ip: str, ua: str) -> None:
+    from database import SessionLocal
+    from sqlalchemy import text as _t
+    country, cc = _geolocate(ip)
+    now = datetime.utcnow()
+    db = SessionLocal()
+    try:
+        db.execute(_t(
+            "INSERT INTO ext_installs (install_id, first_seen, last_seen, version, country, country_code) "
+            "VALUES (:i,:n,:n,:v,:c,:cc) ON CONFLICT(install_id) DO UPDATE SET "
+            "last_seen=:n, version=:v, country=:c, country_code=:cc"
+        ), {"i": iid, "n": now, "v": (version or "")[:20], "c": country, "cc": cc})
+        db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+
+
+@app.post("/api/extension/register", include_in_schema=False)
+async def extension_register(request: Request, background_tasks: BackgroundTasks,
+                             iid: str = Query("", max_length=64), v: str = Query("", max_length=20)):
+    """Public heartbeat from an installed extension — powers active-install stats."""
+    if iid:
+        background_tasks.add_task(_log_ext_install, iid, v, _client_ip(request),
+                                  request.headers.get("User-Agent", ""))
+    return Response(status_code=204)
+
+
+def _extension_zip() -> bytes:
+    """Package the extension/ directory into a zip (cached until a file changes)."""
+    import io, zipfile
+    latest = 0.0
+    files = []
+    for root, _dirs, names in os.walk(EXTENSION_DIR):
+        for n in names:
+            p = os.path.join(root, n)
+            files.append((p, os.path.relpath(p, EXTENSION_DIR)))
+            try:
+                latest = max(latest, os.path.getmtime(p))
+            except OSError:
+                pass
+    if _ext_zip_cache["data"] is not None and _ext_zip_cache["mtime"] == latest:
+        return _ext_zip_cache["data"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for p, rel in files:
+            z.write(p, "datadock-extension/" + rel.replace(os.sep, "/"))
+    _ext_zip_cache["mtime"] = latest
+    _ext_zip_cache["data"] = buf.getvalue()
+    return _ext_zip_cache["data"]
+
+
+async def _log_ext_download(ip: str) -> None:
+    from database import SessionLocal
+    from sqlalchemy import text as _t
+    country, cc = _geolocate(ip)
+    day = datetime.utcnow().strftime("%Y-%m-%d")
+    db = SessionLocal()
+    try:
+        n = db.execute(_t("UPDATE ext_downloads SET count=count+1 WHERE day=:d AND country_code=:cc"),
+                       {"d": day, "cc": cc}).rowcount
+        if n == 0:
+            try:
+                db.execute(_t("INSERT INTO ext_downloads (day,country,country_code,count) VALUES (:d,:c,:cc,1)"),
+                           {"d": day, "c": country, "cc": cc})
+            except Exception:
+                db.execute(_t("UPDATE ext_downloads SET count=count+1 WHERE day=:d AND country_code=:cc"),
+                           {"d": day, "cc": cc})
+        db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+
+
+@app.get("/ext", include_in_schema=False)
+@app.get("/datadock-extension.zip", include_in_schema=False)
+async def download_extension(request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    if _ext_setting(db, "ext_enabled") == "0":
+        raise HTTPException(404, "Not available")
+    try:
+        data = _extension_zip()
+    except Exception:
+        raise HTTPException(500, "Could not package the extension")
+    background_tasks.add_task(_log_ext_download, _client_ip(request))
+    ver = _ext_setting(db, "ext_version") or "1.0.0"
+    return Response(content=data, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="datadock-extension-{ver}.zip"',
+                             "Cache-Control": "no-store"})
+
+
+@app.get("/api/admin/extension")
+async def admin_extension(db: Session = Depends(get_db), _=Depends(require_admin)):
+    from sqlalchemy import text as _t
+    now = datetime.utcnow()
+    total_dl = db.execute(_t("SELECT COALESCE(SUM(count),0) FROM ext_downloads")).scalar() or 0
+    by_country = db.execute(_t(
+        "SELECT country, country_code, SUM(count) c FROM ext_downloads "
+        "GROUP BY country, country_code ORDER BY c DESC LIMIT 15")).fetchall()
+    since = (now.date() - timedelta(days=13)).strftime("%Y-%m-%d")
+    perday = dict(db.execute(_t("SELECT day, SUM(count) FROM ext_downloads WHERE day>=:s GROUP BY day"),
+                             {"s": since}).fetchall())
+    series = []
+    for i in range(13, -1, -1):
+        d = now.date() - timedelta(days=i)
+        series.append({"date": d.strftime("%b %d"), "count": int(perday.get(d.strftime("%Y-%m-%d"), 0) or 0)})
+    total_inst = db.execute(_t("SELECT COUNT(*) FROM ext_installs")).scalar() or 0
+    active_cut = now - timedelta(days=7)
+    active = db.execute(_t("SELECT COUNT(*) FROM ext_installs WHERE last_seen>=:c"), {"c": active_cut}).scalar() or 0
+    inst_country = db.execute(_t(
+        "SELECT country, country_code, COUNT(*) c FROM ext_installs WHERE last_seen>=:c "
+        "GROUP BY country, country_code ORDER BY c DESC LIMIT 15"), {"c": active_cut}).fetchall()
+    return {
+        "enabled": _ext_setting(db, "ext_enabled") != "0",
+        "version": _ext_setting(db, "ext_version"),
+        "min_version": _ext_setting(db, "ext_min_version"),
+        "message": _ext_setting(db, "ext_message"),
+        "total_downloads": int(total_dl),
+        "downloads_by_country": [{"country": r[0] or "Unknown", "country_code": r[1] or "??", "count": int(r[2])} for r in by_country],
+        "downloads_per_day": series,
+        "total_installs": int(total_inst),
+        "active_installs": int(active),
+        "installs_by_country": [{"country": r[0] or "Unknown", "country_code": r[1] or "??", "count": int(r[2])} for r in inst_country],
+    }
+
+
+class ExtSettingsIn(BaseModel):
+    enabled: Optional[bool] = None
+    version: Optional[str] = None
+    min_version: Optional[str] = None
+    message: Optional[str] = None
+
+
+@app.post("/api/admin/extension")
+async def admin_extension_update(body: ExtSettingsIn, db: Session = Depends(get_db), _=Depends(require_admin)):
+    if body.enabled is not None:
+        _upsert_setting(db, "ext_enabled", "1" if body.enabled else "0")
+    if body.version is not None:
+        _upsert_setting(db, "ext_version", (body.version or "").strip()[:20])
+    if body.min_version is not None:
+        _upsert_setting(db, "ext_min_version", (body.min_version or "").strip()[:20])
+    if body.message is not None:
+        _upsert_setting(db, "ext_message", (body.message or "").strip()[:300])
+    db.commit()
+    return {"ok": True}
 
 
 @app.get("/sitemap.xml", include_in_schema=False)

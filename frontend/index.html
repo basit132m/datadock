@@ -49,6 +49,9 @@
       <button class="nav-item" data-page="extlinks">
         <i class="fa-solid fa-link ni-icon"></i> External Links
       </button>
+      <button class="nav-item" data-page="extension">
+        <i class="fa-brands fa-chrome ni-icon"></i> Extension
+      </button>
       <button class="nav-item" data-page="rules">
         <i class="fa-solid fa-scale-balanced ni-icon"></i> Rules
       </button>
@@ -255,6 +258,86 @@
           <span id="ext-count" style="font-size:.82rem;color:var(--muted);white-space:nowrap"></span>
         </div>
         <div id="extlinks-list"><p class="dl-empty" style="padding:1.5rem">Loading…</p></div>
+      </div>
+    </div>
+
+    <!-- ── Browser Extension ── -->
+    <div id="page-extension" class="page">
+      <div class="page-header">
+        <h1>Browser Extension</h1>
+        <button class="btn-sm" id="ext-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button>
+      </div>
+      <p style="color:var(--muted);font-size:.85rem;margin:-.5rem 0 1.1rem">
+        The DataDock downloader extension — users search, resume downloads and see live speed. The
+        <strong>kill switch</strong> below is enforced server-side: turn it off and every installed copy stops working.
+      </p>
+
+      <div class="card" style="margin-bottom:1.25rem">
+        <div style="padding:1.1rem 1.25rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap">
+          <div style="flex:1;min-width:220px">
+            <div style="font-weight:700;display:flex;align-items:center;gap:.5rem">
+              <span id="ext-dot" style="width:11px;height:11px;border-radius:50%;background:#94a3b8;display:inline-block"></span>
+              <span id="ext-state">—</span>
+            </div>
+            <div style="color:var(--muted);font-size:.82rem;margin-top:.25rem">
+              When disabled, installed extensions show your message and stop working (within ~30 min, or instantly on next open).
+            </div>
+          </div>
+          <button id="ext-toggle" class="btn-primary"><i class="fa-solid fa-power-off"></i> Toggle</button>
+        </div>
+      </div>
+
+      <div class="dl-stats-grid" style="margin-bottom:1.25rem">
+        <div class="stat-card">
+          <div class="stat-icon" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff"><i class="fa-solid fa-download"></i></div>
+          <div><div class="stat-label">Extension Downloads</div><div class="stat-value" id="ext-dl">—</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:linear-gradient(135deg,#059669,#047857);color:#fff"><i class="fa-solid fa-plug-circle-check"></i></div>
+          <div><div class="stat-label">Active Installs (7d)</div><div class="stat-value" id="ext-active">—</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:linear-gradient(135deg,#a855f7,#7c3aed);color:#fff"><i class="fa-solid fa-users"></i></div>
+          <div><div class="stat-label">Total Installs</div><div class="stat-value" id="ext-total-inst">—</div></div>
+        </div>
+      </div>
+
+      <div class="dl-charts-row" style="margin-bottom:1.25rem">
+        <div class="card chart-card dl-chart-main">
+          <div class="card-header">Downloads — last 14 days</div>
+          <canvas id="ext-chart" height="110"></canvas>
+        </div>
+        <div class="card chart-card dl-chart-side">
+          <div class="card-header">Get the extension</div>
+          <div style="padding:1rem 1.25rem">
+            <a id="ext-dl-link" href="/ext" class="btn-primary" style="display:inline-flex;align-items:center;gap:.5rem;text-decoration:none"><i class="fa-solid fa-file-zipper"></i> Download .zip</a>
+            <div style="font-size:.78rem;color:var(--muted);margin-top:.7rem;line-height:1.6">
+              Share <code id="ext-url">/ext</code> with users.<br>
+              They unzip it, open <code>chrome://extensions</code>, enable <strong>Developer mode</strong>, and click <strong>Load unpacked</strong>.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:1.25rem">
+        <div class="card-header">Settings</div>
+        <div style="padding:1rem 1.25rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem">
+          <label style="font-size:.82rem;font-weight:600">Current version
+            <input id="ext-ver" type="text" placeholder="1.0.0" style="width:100%;box-sizing:border-box;margin-top:.3rem;padding:.5rem .6rem" />
+          </label>
+          <label style="font-size:.82rem;font-weight:600">Minimum version <span style="font-weight:400;color:var(--muted)">(optional)</span>
+            <input id="ext-minver" type="text" placeholder="e.g. 1.0.0" style="width:100%;box-sizing:border-box;margin-top:.3rem;padding:.5rem .6rem" />
+          </label>
+          <label style="font-size:.82rem;font-weight:600;grid-column:1/-1">Disabled message <span style="font-weight:400;color:var(--muted)">(shown in the extension when off)</span>
+            <input id="ext-msg" type="text" placeholder="The extension is temporarily paused." style="width:100%;box-sizing:border-box;margin-top:.3rem;padding:.5rem .6rem" />
+          </label>
+        </div>
+        <div style="padding:0 1.25rem 1.1rem"><button id="ext-save" class="btn-primary"><i class="fa-solid fa-floppy-disk"></i> Save settings</button> <span id="ext-save-msg" style="font-size:.82rem;margin-left:.5rem"></span></div>
+      </div>
+
+      <div class="dl-two-col">
+        <div class="card"><div class="card-header">Downloads by Country</div><div id="ext-dl-countries"><p class="dl-empty">Loading…</p></div></div>
+        <div class="card"><div class="card-header">Active Installs by Country</div><div id="ext-inst-countries"><p class="dl-empty">Loading…</p></div></div>
       </div>
     </div>
 

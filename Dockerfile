@@ -22,6 +22,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 # Copy source
 COPY backend/ ./backend/
 COPY frontend/ ./frontend/
+COPY extension/ ./extension/
 
 WORKDIR /app/backend
 

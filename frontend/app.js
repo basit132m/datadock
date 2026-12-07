@@ -1321,6 +1321,83 @@ function extOpenEdit(r) {
   });
 }
 
+// ── Browser Extension ──────────────────────────────────────────────────────────
+let _extData = null, _extWiredPage = false, _extChart = null;
+
+async function loadExtensionPage() {
+  if (!_extWiredPage) {
+    _extWiredPage = true;
+    document.getElementById('ext-refresh').addEventListener('click', loadExtensionPage);
+    document.getElementById('ext-toggle').addEventListener('click', async () => {
+      if (!_extData) return;
+      const next = !_extData.enabled;
+      if (!next && !confirm('Disable the extension for ALL installed users? They will stop being able to use it.')) return;
+      try { await apiFetch('POST', '/api/admin/extension', { enabled: next }); loadExtensionPage(); }
+      catch (e) { alert('Failed: ' + (e.message || '')); }
+    });
+    document.getElementById('ext-save').addEventListener('click', async () => {
+      const msg = document.getElementById('ext-save-msg');
+      try {
+        await apiFetch('POST', '/api/admin/extension', {
+          version: document.getElementById('ext-ver').value.trim(),
+          min_version: document.getElementById('ext-minver').value.trim(),
+          message: document.getElementById('ext-msg').value.trim(),
+        });
+        msg.style.color = 'var(--success)'; msg.textContent = 'Saved.';
+        setTimeout(() => { msg.textContent = ''; }, 1800);
+      } catch (e) { msg.style.color = '#dc2626'; msg.textContent = e.message || 'Failed.'; }
+    });
+  }
+  let d;
+  try { d = await apiFetch('GET', '/api/admin/extension'); }
+  catch (e) { return; }
+  _extData = d;
+  const g = id => document.getElementById(id);
+
+  g('ext-state').textContent = d.enabled ? 'Enabled — working for all users' : 'Disabled — paused for all users';
+  g('ext-dot').style.background = d.enabled ? '#10b981' : '#dc2626';
+  g('ext-toggle').innerHTML = d.enabled
+    ? '<i class="fa-solid fa-power-off"></i> Disable'
+    : '<i class="fa-solid fa-power-off"></i> Enable';
+  g('ext-toggle').className = d.enabled ? 'btn-danger' : 'btn-primary';
+  g('ext-dl').textContent = (d.total_downloads || 0).toLocaleString();
+  g('ext-active').textContent = (d.active_installs || 0).toLocaleString();
+  g('ext-total-inst').textContent = (d.total_installs || 0).toLocaleString();
+  g('ext-ver').value = d.version || '';
+  g('ext-minver').value = d.min_version || '';
+  g('ext-msg').value = d.message || '';
+  g('ext-url').textContent = location.origin + '/ext';
+  g('ext-dl-link').href = '/ext';
+
+  // Downloads chart
+  const pm = d.downloads_per_day || [];
+  const ctx = g('ext-chart').getContext('2d');
+  if (_extChart) { _extChart.destroy(); _extChart = null; }
+  _extChart = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: pm.map(x => x.date), datasets: [{ data: pm.map(x => x.count), backgroundColor: '#6366f1', borderRadius: 3 }] },
+    options: { responsive: true, plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 7 } } } },
+  });
+
+  extCountryList('ext-dl-countries', d.downloads_by_country);
+  extCountryList('ext-inst-countries', d.installs_by_country);
+}
+
+function extCountryList(elId, rows) {
+  const el = document.getElementById(elId);
+  rows = rows || [];
+  if (!rows.length) { el.innerHTML = dlEmpty('No data yet.'); return; }
+  const max = rows[0].count || 1;
+  el.innerHTML = rows.map(c => `
+    <div class="dl-row">
+      <span class="dl-flag">${countryFlag(c.country_code)}</span>
+      <span class="dl-row-label">${escHtml(c.country || 'Unknown')}</span>
+      <div class="dl-bar-wrap"><div class="dl-bar" style="width:${Math.round(c.count / max * 100)}%"></div></div>
+      <span class="dl-row-count">${c.count.toLocaleString()}</span>
+    </div>`).join('');
+}
+
 // ── Storage Providers ─────────────────────────────────────────────────────────
 
 function providerMeta(endpointUrl) {
@@ -4390,7 +4467,7 @@ async function deleteBacklink(id, label) {
 
 // ── Page navigation ───────────────────────────────────────────────────────────
 
-const ADMIN_PAGES = ['dashboard', 'ads', 'storage', 'downloads', 'team', 'requests', 'duplicates', 'filemanager', 'cleanup', 'filereports', 'backlinks', 'referrers', 'popup', 'rotation', 'live', 'extlinks'];
+const ADMIN_PAGES = ['dashboard', 'ads', 'storage', 'downloads', 'team', 'requests', 'duplicates', 'filemanager', 'cleanup', 'filereports', 'backlinks', 'referrers', 'popup', 'rotation', 'live', 'extlinks', 'extension'];
 // 'support' is visible to both roles — intentionally not in ADMIN_PAGES
 
 function applyRoleUI() {
@@ -4420,6 +4497,7 @@ function showPage(page) {
   if (page === 'dashboard') loadDashboard();
   if (page === 'files')     loadFileList();
   if (page === 'extlinks')  loadExtLinksPage();
+  if (page === 'extension') loadExtensionPage();
   if (page === 'ads')       loadAdsPage();
   if (page === 'storage')   loadStoragePage();
   if (page === 'downloads')  loadDownloadsPage();

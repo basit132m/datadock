@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="hd">
+    <div class="brand">Data<span>Dock</span></div>
+    <a class="site" id="open-site" href="#" title="Open DataDock">Open site ↗</a>
+  </header>
+
+  <div id="disabled" class="disabled" hidden>
+    <div class="d-ic">⏸</div>
+    <div class="d-tx">
+      <div class="d-t">Extension paused</div>
+      <div class="d-m" id="disabled-msg">This extension is temporarily disabled.</div>
+    </div>
+  </div>
+
+  <main id="main">
+    <div class="search-wrap">
+      <input id="q" type="text" placeholder="Search games & files…" autocomplete="off" />
+      <span class="s-ic">🔎</span>
+    </div>
+    <div id="results" class="results"><p class="hint">Type to search DataDock.</p></div>
+
+    <div class="dl-sec">
+      <div class="dl-h">Active downloads <span id="dl-count" class="badge"></span></div>
+      <div id="downloads" class="downloads"><p class="hint sm">No active DataDock downloads.</p></div>
+    </div>
+  </main>
+
+  <footer class="ft">
+    <span id="ver"></span>
+    <span class="grow"></span>
+    <span id="speed-total"></span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

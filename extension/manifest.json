@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "DataDock Downloader",
+  "version": "1.0.0",
+  "description": "Search DataDock, resume downloads and watch live download speed — from your browser toolbar.",
+  "permissions": ["downloads", "storage", "alarms"],
+  "host_permissions": ["https://datadock-host.site/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "DataDock Downloader"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
