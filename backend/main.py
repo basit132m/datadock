@@ -5486,21 +5486,31 @@ async def admin_extension(db: Session = Depends(get_db), _=Depends(require_admin
         "SELECT country, country_code, COUNT(*) c FROM ext_installs WHERE removed=0 AND last_seen>=:c "
         "GROUP BY country, country_code ORDER BY c DESC LIMIT 15"), {"c": active_cut}).fetchall()
     # Recent installs with per-install status (active / dormant / uninstalled).
+    # Classify in SQL — raw-query DATETIME columns come back as strings, so we must
+    # not compare them to a Python datetime.
     irows = db.execute(_t(
-        "SELECT install_id, last_seen, version, country, country_code, removed "
-        "FROM ext_installs ORDER BY last_seen DESC LIMIT 100")).fetchall()
-    installs = []
-    for r in irows:
-        ls = r[1]
-        status = "uninstalled" if r[5] else ("active" if (ls and ls >= active_cut) else "dormant")
-        installs.append({
-            "id": (r[0] or "")[:8],
-            "last_seen": ls.isoformat() + "Z" if ls else None,
-            "version": r[2] or "",
-            "country": r[3] or "Unknown",
-            "country_code": r[4] or "??",
-            "status": status,
-        })
+        "SELECT install_id, last_seen, version, country, country_code, "
+        "CASE WHEN removed=1 THEN 'uninstalled' WHEN last_seen>=:c THEN 'active' ELSE 'dormant' END AS status "
+        "FROM ext_installs ORDER BY last_seen DESC LIMIT 100"), {"c": active_cut}).fetchall()
+
+    def _iso(v):
+        if not v:
+            return None
+        if isinstance(v, str):
+            return v.replace(" ", "T") + ("" if ("Z" in v or "+" in v) else "Z")
+        try:
+            return v.isoformat() + "Z"
+        except Exception:
+            return str(v)
+
+    installs = [{
+        "id": (r[0] or "")[:8],
+        "last_seen": _iso(r[1]),
+        "version": r[2] or "",
+        "country": r[3] or "Unknown",
+        "country_code": r[4] or "??",
+        "status": r[5],
+    } for r in irows]
     return {
         "enabled": _ext_setting(db, "ext_enabled") != "0",
         "version": _ext_setting(db, "ext_version"),

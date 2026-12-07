@@ -1350,7 +1350,11 @@ async function loadExtensionPage() {
   }
   let d;
   try { d = await apiFetch('GET', '/api/admin/extension'); }
-  catch (e) { return; }
+  catch (e) {
+    const il = document.getElementById('ext-installs');
+    if (il) il.innerHTML = dlEmpty('Failed to load extension data.');
+    return;
+  }
   _extData = d;
   const g = id => document.getElementById(id);
 
