@@ -5,9 +5,21 @@
   "description": "Search DataDock, resume downloads and watch live download speed — from your browser toolbar.",
   "permissions": ["downloads", "storage", "alarms"],
   "host_permissions": ["https://datadock-host.site/*"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "DataDock Downloader"
+    "default_title": "DataDock Downloader",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "background": {
     "service_worker": "background.js"
