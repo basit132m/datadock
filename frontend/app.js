@@ -1362,7 +1362,8 @@ async function loadExtensionPage() {
   g('ext-toggle').className = d.enabled ? 'btn-danger' : 'btn-primary';
   g('ext-dl').textContent = (d.total_downloads || 0).toLocaleString();
   g('ext-active').textContent = (d.active_installs || 0).toLocaleString();
-  g('ext-total-inst').textContent = (d.total_installs || 0).toLocaleString();
+  g('ext-dormant').textContent = (d.dormant_installs || 0).toLocaleString();
+  g('ext-uninstalled').textContent = (d.uninstalled_installs || 0).toLocaleString();
   g('ext-ver').value = d.version || '';
   g('ext-minver').value = d.min_version || '';
   g('ext-msg').value = d.message || '';
@@ -1382,6 +1383,33 @@ async function loadExtensionPage() {
 
   extCountryList('ext-dl-countries', d.downloads_by_country);
   extCountryList('ext-inst-countries', d.installs_by_country);
+  extInstallsList(d.installs || []);
+}
+
+function extInstallsList(rows) {
+  const el = document.getElementById('ext-installs');
+  if (!rows.length) { el.innerHTML = dlEmpty('No installs recorded yet.'); return; }
+  const BADGE = {
+    active:      '<span style="color:var(--success);font-weight:600"><i class="fa-solid fa-circle" style="font-size:.55rem;vertical-align:middle"></i> Active</span>',
+    dormant:     '<span style="color:var(--warning,#d97706);font-weight:600"><i class="fa-solid fa-circle" style="font-size:.55rem;vertical-align:middle"></i> Dormant</span>',
+    uninstalled: '<span style="color:#dc2626;font-weight:600"><i class="fa-solid fa-circle" style="font-size:.55rem;vertical-align:middle"></i> Uninstalled</span>',
+  };
+  const ago = iso => {
+    if (!iso) return '—';
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 3600) return Math.round(s / 60) + 'm ago';
+    if (s < 86400) return Math.round(s / 3600) + 'h ago';
+    return Math.round(s / 86400) + 'd ago';
+  };
+  el.innerHTML = rows.map(r => `
+    <div style="display:flex;gap:1rem;align-items:center;padding:.6rem 1rem;border-bottom:1px solid var(--border);flex-wrap:wrap">
+      <span class="dl-flag">${countryFlag(r.country_code)}</span>
+      <span style="font-family:monospace;font-size:.8rem;color:var(--muted);min-width:70px">#${escHtml(r.id)}</span>
+      <span style="flex:1;min-width:120px;font-size:.84rem">${escHtml(r.country || 'Unknown')}</span>
+      <span style="font-size:.78rem;color:var(--muted);min-width:56px">v${escHtml(r.version || '?')}</span>
+      <span style="font-size:.78rem;color:var(--muted);min-width:72px">${ago(r.last_seen)}</span>
+      <span style="min-width:96px;text-align:right;font-size:.82rem">${BADGE[r.status] || r.status}</span>
+    </div>`).join('');
 }
 
 function extCountryList(elId, rows) {

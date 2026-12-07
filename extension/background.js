@@ -20,6 +20,9 @@ async function getInstallId() {
 async function register() {
   try {
     const iid = await getInstallId();
+    // Chrome opens this URL when the user REMOVES the extension → server marks it
+    // uninstalled, so the admin panel flips that install to "uninstalled".
+    try { chrome.runtime.setUninstallURL(`${API}/api/extension/uninstalled?iid=${encodeURIComponent(iid)}`); } catch (_) {}
     await fetch(`${API}/api/extension/register?iid=${encodeURIComponent(iid)}&v=${encodeURIComponent(VERSION)}`,
                 { method: 'POST', keepalive: true });
   } catch (_) {}

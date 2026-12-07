@@ -289,16 +289,20 @@
 
       <div class="dl-stats-grid" style="margin-bottom:1.25rem">
         <div class="stat-card">
-          <div class="stat-icon" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff"><i class="fa-solid fa-download"></i></div>
-          <div><div class="stat-label">Extension Downloads</div><div class="stat-value" id="ext-dl">—</div></div>
-        </div>
-        <div class="stat-card">
           <div class="stat-icon" style="background:linear-gradient(135deg,#059669,#047857);color:#fff"><i class="fa-solid fa-plug-circle-check"></i></div>
-          <div><div class="stat-label">Active Installs (7d)</div><div class="stat-value" id="ext-active">—</div></div>
+          <div><div class="stat-label">Active</div><div class="stat-value" id="ext-active">—</div></div>
         </div>
         <div class="stat-card">
-          <div class="stat-icon" style="background:linear-gradient(135deg,#a855f7,#7c3aed);color:#fff"><i class="fa-solid fa-users"></i></div>
-          <div><div class="stat-label">Total Installs</div><div class="stat-value" id="ext-total-inst">—</div></div>
+          <div class="stat-icon" style="background:linear-gradient(135deg,#d97706,#b45309);color:#fff"><i class="fa-solid fa-moon"></i></div>
+          <div><div class="stat-label">Dormant (7d+)</div><div class="stat-value" id="ext-dormant">—</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff"><i class="fa-solid fa-plug-circle-xmark"></i></div>
+          <div><div class="stat-label">Uninstalled</div><div class="stat-value" id="ext-uninstalled">—</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff"><i class="fa-solid fa-download"></i></div>
+          <div><div class="stat-label">.zip Downloads</div><div class="stat-value" id="ext-dl">—</div></div>
         </div>
       </div>
 
@@ -338,6 +342,11 @@
       <div class="dl-two-col">
         <div class="card"><div class="card-header">Downloads by Country</div><div id="ext-dl-countries"><p class="dl-empty">Loading…</p></div></div>
         <div class="card"><div class="card-header">Active Installs by Country</div><div id="ext-inst-countries"><p class="dl-empty">Loading…</p></div></div>
+      </div>
+
+      <div class="card" style="margin-top:1.25rem">
+        <div class="card-header">Installed Extensions — status</div>
+        <div id="ext-installs" style="padding:.5rem"><p class="dl-empty" style="padding:1.25rem">Loading…</p></div>
       </div>
     </div>
 

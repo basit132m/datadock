@@ -5354,9 +5354,9 @@ async def _log_ext_install(iid: str, version: str, ip: str, ua: str) -> None:
     db = SessionLocal()
     try:
         db.execute(_t(
-            "INSERT INTO ext_installs (install_id, first_seen, last_seen, version, country, country_code) "
-            "VALUES (:i,:n,:n,:v,:c,:cc) ON CONFLICT(install_id) DO UPDATE SET "
-            "last_seen=:n, version=:v, country=:c, country_code=:cc"
+            "INSERT INTO ext_installs (install_id, first_seen, last_seen, version, country, country_code, removed) "
+            "VALUES (:i,:n,:n,:v,:c,:cc,0) ON CONFLICT(install_id) DO UPDATE SET "
+            "last_seen=:n, version=:v, country=:c, country_code=:cc, removed=0"
         ), {"i": iid, "n": now, "v": (version or "")[:20], "c": country, "cc": cc})
         db.commit()
     except Exception:
@@ -5373,6 +5373,27 @@ async def extension_register(request: Request, background_tasks: BackgroundTasks
         background_tasks.add_task(_log_ext_install, iid, v, _client_ip(request),
                                   request.headers.get("User-Agent", ""))
     return Response(status_code=204)
+
+
+@app.get("/api/extension/uninstalled", include_in_schema=False)
+async def extension_uninstalled(iid: str = Query("", max_length=64), db: Session = Depends(get_db)):
+    """Chrome opens this when the extension is removed — flip the install to
+    uninstalled so the admin panel shows it as inactive."""
+    if iid:
+        from sqlalchemy import text as _t
+        try:
+            db.execute(_t("UPDATE ext_installs SET removed=1, last_seen=:n WHERE install_id=:i"),
+                       {"i": iid, "n": datetime.utcnow()})
+            db.commit()
+        except Exception:
+            db.rollback()
+    return Response(
+        content="<!doctype html><html><head><meta charset='utf-8'><title>Uninstalled</title></head>"
+                "<body style='font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0d1117;"
+                "color:#e6edf3;text-align:center;padding:4rem 1rem'><h2>DataDock extension removed</h2>"
+                "<p style='color:#8b98a9'>Thanks for trying it. You can reinstall anytime from "
+                "<a style='color:#8b5cf6' href='https://datadock-host.site'>datadock-host.site</a>.</p></body></html>",
+        media_type="text/html")
 
 
 def _extension_zip() -> bytes:
@@ -5455,10 +5476,28 @@ async def admin_extension(db: Session = Depends(get_db), _=Depends(require_admin
         series.append({"date": d.strftime("%b %d"), "count": int(perday.get(d.strftime("%Y-%m-%d"), 0) or 0)})
     total_inst = db.execute(_t("SELECT COUNT(*) FROM ext_installs")).scalar() or 0
     active_cut = now - timedelta(days=7)
-    active = db.execute(_t("SELECT COUNT(*) FROM ext_installs WHERE last_seen>=:c"), {"c": active_cut}).scalar() or 0
+    active = db.execute(_t("SELECT COUNT(*) FROM ext_installs WHERE removed=0 AND last_seen>=:c"), {"c": active_cut}).scalar() or 0
+    dormant = db.execute(_t("SELECT COUNT(*) FROM ext_installs WHERE removed=0 AND last_seen<:c"), {"c": active_cut}).scalar() or 0
+    uninstalled = db.execute(_t("SELECT COUNT(*) FROM ext_installs WHERE removed=1")).scalar() or 0
     inst_country = db.execute(_t(
-        "SELECT country, country_code, COUNT(*) c FROM ext_installs WHERE last_seen>=:c "
+        "SELECT country, country_code, COUNT(*) c FROM ext_installs WHERE removed=0 AND last_seen>=:c "
         "GROUP BY country, country_code ORDER BY c DESC LIMIT 15"), {"c": active_cut}).fetchall()
+    # Recent installs with per-install status (active / dormant / uninstalled).
+    irows = db.execute(_t(
+        "SELECT install_id, last_seen, version, country, country_code, removed "
+        "FROM ext_installs ORDER BY last_seen DESC LIMIT 100")).fetchall()
+    installs = []
+    for r in irows:
+        ls = r[1]
+        status = "uninstalled" if r[5] else ("active" if (ls and ls >= active_cut) else "dormant")
+        installs.append({
+            "id": (r[0] or "")[:8],
+            "last_seen": ls.isoformat() + "Z" if ls else None,
+            "version": r[2] or "",
+            "country": r[3] or "Unknown",
+            "country_code": r[4] or "??",
+            "status": status,
+        })
     return {
         "enabled": _ext_setting(db, "ext_enabled") != "0",
         "version": _ext_setting(db, "ext_version"),
@@ -5469,7 +5508,10 @@ async def admin_extension(db: Session = Depends(get_db), _=Depends(require_admin
         "downloads_per_day": series,
         "total_installs": int(total_inst),
         "active_installs": int(active),
+        "dormant_installs": int(dormant),
+        "uninstalled_installs": int(uninstalled),
         "installs_by_country": [{"country": r[0] or "Unknown", "country_code": r[1] or "??", "count": int(r[2])} for r in inst_country],
+        "installs": installs,
     }
 
 
