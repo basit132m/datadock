@@ -5414,7 +5414,10 @@ def _extension_zip() -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for p, rel in files:
-            z.write(p, "datadock-extension/" + rel.replace(os.sep, "/"))
+            # Files at the zip ROOT (no wrapper folder) so that after unzip,
+            # manifest.json sits at the top of the extracted folder — otherwise
+            # Chrome's "Load unpacked" reports "manifest missing".
+            z.write(p, rel.replace(os.sep, "/"))
     _ext_zip_cache["mtime"] = latest
     _ext_zip_cache["data"] = buf.getvalue()
     return _ext_zip_cache["data"]
