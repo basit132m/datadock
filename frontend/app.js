@@ -4513,6 +4513,28 @@ function applyRoleUI() {
   if (upPage && upPage.classList.contains('active')) refreshUploadControls();
 }
 
+// ── Mobile drawer navigation ────────────────────────────────────────────────
+function openMobileNav() {
+  const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebar-backdrop');
+  if (sb) sb.classList.add('open');
+  if (bd) bd.classList.add('show');
+}
+function closeMobileNav() {
+  const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebar-backdrop');
+  if (sb) sb.classList.remove('open');
+  if (bd) bd.classList.remove('show');
+}
+function initMobileNav() {
+  const toggle = document.getElementById('menu-toggle');
+  const bd = document.getElementById('sidebar-backdrop');
+  const sb = document.getElementById('sidebar');
+  if (toggle) toggle.addEventListener('click', () => {
+    (sb && sb.classList.contains('open')) ? closeMobileNav() : openMobileNav();
+  });
+  if (bd) bd.addEventListener('click', closeMobileNav);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMobileNav(); });
+}
+
 function showPage(page) {
   // Redirect members away from admin-only pages
   if (userRole !== 'admin' && ADMIN_PAGES.includes(page)) page = 'upload';
@@ -4598,8 +4620,9 @@ function initApp() {
   if (badgeText) badgeText.textContent = apiKey.slice(0, 4) + '••••';
 
   document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
-    btn.addEventListener('click', () => showPage(btn.dataset.page));
+    btn.addEventListener('click', () => { showPage(btn.dataset.page); closeMobileNav(); });
   });
+  initMobileNav();
   initImportForm();
   initExtLinkForm();
   resumePendingImports();
